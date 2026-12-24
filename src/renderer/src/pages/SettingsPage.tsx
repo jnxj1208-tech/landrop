@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, Globe, Laptop, Languages, Monitor, Moon, Sun } from 'lucide-react'
+import { Copy, FolderOpen, Globe, KeyRound, Laptop, Languages, Monitor, Moon, Sun, Terminal } from 'lucide-react'
 import type { AppState, Lang, Settings, ThemeMode } from '@shared/types'
 import { LANGS, useI18n } from '../i18n'
 import { Segmented, Switch } from '../components'
@@ -46,6 +46,17 @@ export function SettingsPage({ state, toast }: Props): React.JSX.Element {
   const browse = async (): Promise<void> => {
     const dir = await window.landrop.chooseDownloadDir()
     if (dir && dir !== s.downloadDir) void update({ downloadDir: dir }, true)
+  }
+
+  const controlPort = state.controlPort || 53318
+
+  const copyToken = async (): Promise<void> => {
+    try {
+      await window.landrop.copyText(s.controlToken)
+      toast('success', t('settings.copied'))
+    } catch {
+      toast('error', t('settings.copy'))
+    }
   }
 
   const toggleRow = (
@@ -163,6 +174,39 @@ export function SettingsPage({ state, toast }: Props): React.JSX.Element {
             )}
             {toggleRow(t('settings.minimizeToTray'), t('settings.minimizeHint'), s.minimizeToTray, (v) =>
               void update({ minimizeToTray: v })
+            )}
+          </div>
+
+          <div className="card form-card">
+            <div className="card-head">
+              <h3>{t('settings.automation')}</h3>
+            </div>
+            {toggleRow(t('settings.controlApi'), t('settings.controlApiHint'), s.controlApi, (v) =>
+              void update({ controlApi: v })
+            )}
+            {s.controlApi && (
+              <>
+                <label className="field">
+                  <span>{t('settings.controlAddr')}</span>
+                  <div className="input-ico">
+                    <Terminal size={16} />
+                    <input className="input mono" value={`http://127.0.0.1:${controlPort}`} readOnly />
+                  </div>
+                </label>
+                <label className="field">
+                  <span>{t('settings.controlToken')}</span>
+                  <div className="input-row">
+                    <div className="input-ico grow">
+                      <KeyRound size={16} />
+                      <input className="input mono" value={s.controlToken} readOnly />
+                    </div>
+                    <button type="button" className="btn btn-soft" onClick={() => void copyToken()}>
+                      <Copy size={14} /> {t('settings.copy')}
+                    </button>
+                  </div>
+                  <span className="muted small">{t('settings.controlTokenHint')}</span>
+                </label>
+              </>
             )}
           </div>
 

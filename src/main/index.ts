@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -16,6 +17,7 @@ import fs from 'node:fs'
 import * as store from './store'
 import { Discovery } from './discovery'
 import { TransferServer } from './server'
+import { ControlServer } from './control'
 import { expandPaths, sendFiles } from './sender'
 import type {
   AppState,
@@ -33,9 +35,11 @@ let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let server: TransferServer | null = null
 let discovery: Discovery | null = null
+let control: ControlServer | null = null
 let quitting = false
 let devicesCache: DeviceInfo[] = []
 const transfers = new Map<string, TransferState>()
+const incomingPending = new Map<string, IncomingRequest>()
 
 function resourcePath(...parts: string[]): string {
   return path.join(app.getAppPath(), 'resources', ...parts)
@@ -125,10 +129,14 @@ async function startNetworking(port: number): Promise<void> {
     autoAcceptTrusted: () => store.getSettings().autoAcceptTrusted,
     downloadsDir: () => store.getSettings().downloadDir,
     onIncoming: (r) => {
+      incomingPending.set(r.requestId, r)
       sendToWin('incoming:request', r)
       notifyIncoming(r)
     },
-    onIncomingResolved: (p) => sendToWin('incoming:resolved', p),
+    onIncomingResolved: (p) => {
+      incomingPending.delete(p.requestId)
+      sendToWin('incoming:resolved', p)
+    },
     onTransfer: upsertTransfer,
     onHistory: pushHistory
   })
@@ -158,6 +166,131 @@ async function restartNetworking(port: number): Promise<void> {
   }
   await startNetworking(port)
   sendToWin('self:update', getSelf())
+}
+
+function controlInfoPath(): string {
+  return path.join(app.getPath('userData'), 'control.json')
+}
+
+/** 把本机控制接口的端口与令牌写入 userData/control.json，方便本机脚本读取 */
+function writeControlInfo(): void {
+  const file = controlInfoPath()
+  try {
+    if (control) {
+      fs.writeFileSync(
+        file,
+        JSON.stringify(
+          {
+            enabled: true,
+            port: control.actualPort,
+            address: `http://127.0.0.1:${control.actualPort}`,
+            token: store.getSettings().controlToken
+          },
+          null,
+          2
+        ),
+        'utf8'
+      )
+    } else if (fs.existsSync(file)) {
+      fs.unlinkSync(file)
+    }
+  } catch (e) {
+    console.error('[main] write control.json failed', e)
+  }
+}
+
+async function startControl(): Promise<void> {
+  if (control) return
+  if (!store.getSettings().controlApi) return
+  const srv = new ControlServer({
+    token: () => store.getSettings().controlToken,
+    self: getSelf,
+    devices: () => devicesCache,
+    transfers: () => [...transfers.values()].sort((a, b) => b.createdAt - a.createdAt),
+    incoming: () => [...incomingPending.values()],
+    send: sendFromControl,
+    respondIncoming: (requestId, accept, pin) =>
+      server ? server.respondIncoming(requestId, accept, pin) : { ok: false, error: 'not_found' }
+  })
+  try {
+    const actual = await srv.start(53318)
+    control = srv
+    console.log(`[main] local control API on http://127.0.0.1:${actual}`)
+    writeControlInfo()
+  } catch (e) {
+    console.error('[main] control API failed to start', e)
+  }
+}
+
+async function stopControl(): Promise<void> {
+  if (!control) return
+  const srv = control
+  control = null
+  await srv.stop()
+  writeControlInfo()
+}
+
+async function fetchRemoteDevice(ip: string, port: number): Promise<DeviceInfo> {
+  const fallback: DeviceInfo = {
+    id: `ip-${ip}-${port}`,
+    name: ip,
+    platform: 'unknown',
+    ip,
+    port,
+    lastSeen: Date.now(),
+    trusted: false
+  }
+  try {
+    const r = await fetch(`http://${ip}:${port}/api/info`, { signal: AbortSignal.timeout(2000) })
+    if (!r.ok) return fallback
+    const info = (await r.json()) as { id?: string; name?: string; platform?: string; port?: number }
+    return {
+      id: String(info.id || fallback.id),
+      name: String(info.name || fallback.name).slice(0, 64),
+      platform: String(info.platform || 'unknown'),
+      ip,
+      port: Number(info.port) || port,
+      lastSeen: Date.now(),
+      trusted: store.isTrusted(String(info.id || ''))
+    }
+  } catch {
+    return fallback
+  }
+}
+
+/** 控制接口里的目标解析：设备 ID / 设备名（精确或包含）/ IPv4[:port] */
+async function resolveDeviceTarget(target: string): Promise<DeviceInfo | null> {
+  const t = String(target || '').trim()
+  if (!t) return null
+  const ipMatch = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$/.exec(t)
+  if (ipMatch) {
+    const ip = ipMatch[1]
+    const port = Number(ipMatch[2] || 53317)
+    const cached = devicesCache.find((d) => d.ip === ip && d.port === port)
+    if (cached) return cached
+    return fetchRemoteDevice(ip, port)
+  }
+  const byId = devicesCache.find((d) => d.id === t)
+  if (byId) return byId
+  const lower = t.toLowerCase()
+  const byName = devicesCache.find((d) => d.name.toLowerCase() === lower)
+  if (byName) return byName
+  const byPartial = devicesCache.find((d) => d.name.toLowerCase().includes(lower))
+  return byPartial || null
+}
+
+async function sendFromControl(
+  target: string,
+  paths: string[],
+  opts: { pin?: string }
+): Promise<SendResult> {
+  const device = await resolveDeviceTarget(target)
+  if (!device) return { ok: false, error: 'device_not_found' }
+  return sendFiles(device, paths, opts || {}, {
+    self: getSelf,
+    onTransfer: upsertTransfer,
+    onHistory: pushHistory
+  })
 }
 
 function applyLoginItem(enabled: boolean): void {
@@ -253,7 +386,8 @@ function buildState(): AppState {
     devices: devicesCache,
     history: store.getHistory(),
     trusted: store.getTrusted(),
-    transfers: [...transfers.values()].sort((a, b) => b.createdAt - a.createdAt)
+    transfers: [...transfers.values()].sort((a, b) => b.createdAt - a.createdAt),
+    controlPort: control?.actualPort || 0
   }
 }
 
@@ -268,6 +402,9 @@ function applySettings(patch: Partial<Settings>): Settings {
     void restartNetworking(next.port)
   }
   if (patch.discoverable !== undefined) discovery?.refresh()
+  if (patch.controlApi !== undefined) {
+    void (next.controlApi ? startControl() : stopControl())
+  }
   if (patch.deviceName !== undefined) {
     discovery?.refresh()
     sendToWin('self:update', getSelf())
@@ -383,6 +520,11 @@ function registerIpc(): void {
     }
   })
 
+  ipcMain.handle('clipboard:write', (_e, text: string) => {
+    clipboard.writeText(String(text || ''))
+    return true
+  })
+
   ipcMain.handle('devices:refresh', () => {
     discovery?.refresh()
     return true
@@ -414,6 +556,7 @@ if (!gotLock) {
     } catch (e) {
       console.error('[main] networking failed to start', e)
     }
+    await startControl()
     createWindow()
     setupTray(s.minimizeToTray)
 
@@ -427,6 +570,7 @@ if (!gotLock) {
     quitting = true
     discovery?.stop()
     void server?.stop()
+    void control?.stop()
   })
 
   app.on('window-all-closed', () => {

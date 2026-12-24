@@ -1,9 +1,12 @@
 {
   "name": "landrop",
   "productName": "LanDrop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "LanDrop — cross-platform LAN file transfer assistant for macOS & Windows. No account, no cloud, just your local Wi-Fi.",
   "main": "./build-out/main/index.js",
+  "bin": {
+    "landrop": "cli/landrop.mjs"
+  },
   "author": "jnxj1208-tech",
   "license": "MIT",
   "private": true,
@@ -21,7 +24,8 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "dist": "npm run build && electron-builder --publish never",
     "dist:win": "npm run build && electron-builder --win --publish never",
-    "dist:mac": "npm run build && electron-builder --mac --publish never"
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "cli": "node cli/landrop.mjs"
   },
   "dependencies": {},
   "devDependencies": {

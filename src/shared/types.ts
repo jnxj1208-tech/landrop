@@ -13,6 +13,8 @@ export interface Settings {
   minimizeToTray: boolean
   theme: ThemeMode
   language: Lang
+  controlApi: boolean
+  controlToken: string
 }
 
 export interface TrustedDevice {
@@ -101,6 +103,7 @@ export interface AppState {
   history: HistoryItem[]
   trusted: TrustedDevice[]
   transfers: TransferState[]
+  controlPort: number
 }
 
 export interface SendResult {
@@ -135,6 +138,7 @@ export interface LandropApi {
   openPath(p: string): Promise<void>
   openDownloadDir(): Promise<void>
   showInFolder(p: string): Promise<void>
+  copyText(text: string): Promise<boolean>
   onDevices(cb: (devices: DeviceInfo[]) => void): () => void
   onTransfer(cb: (t: TransferState) => void): () => void
   onIncoming(cb: (r: IncomingRequest) => void): () => void

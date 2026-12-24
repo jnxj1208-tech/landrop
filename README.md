@@ -21,6 +21,8 @@
 - **多语言**：简体中文 / 繁體中文 / English，可在设置中切换，也可跟随系统语言
 - **加载动画**：启动 Splash 脉冲动画、设备扫描雷达波纹、不确定进度条、按钮内 Spinner 等
 - **系统托盘**：关闭窗口最小化到托盘，右键可显示主窗口或退出
+- **命令行 CLI**：`node cli/landrop.mjs send <文件> --to <ip|设备名>`，零依赖脚本，脚本 / Agent 可直接调用；发送方无需安装桌面端
+- **本机控制接口（AI 自动化）**：桌面端在 `127.0.0.1:53318` 提供带令牌的本地 HTTP API，可查询设备、发起传输、列出并应答来件请求，详见 [docs/PROTOCOL.md](docs/PROTOCOL.md)
 
 ## 界面
 
@@ -45,7 +47,7 @@
 ```
 src/
 ├── main/          # 主进程：窗口、托盘、IPC、UDP 发现（discovery.ts）
-│                  #         HTTP 收发服务（server.ts / sender.ts）、本地存储（store.ts）
+│                  #         HTTP 收发服务（server.ts / sender.ts）、本地控制接口（control.ts）、本地存储（store.ts）
 ├── preload/       # contextBridge 暴露 window.landrop API
 ├── renderer/      # 渲染层：React 页面、主题、多语言、样式
 │   └── src/
@@ -55,6 +57,8 @@ src/
 │       ├── i18n.tsx       三语言字典与 Provider
 │       └── styles.css     主题变量（[data-theme=light|dark]）与全部样式
 └── shared/types.ts 主进程与渲染层共享类型
+cli/landrop.mjs     零依赖命令行工具（list / info / send）
+docs/PROTOCOL.md    线协议、CLI 与本机控制接口文档
 ```
 
 ## 开发
@@ -68,11 +72,24 @@ npm run typecheck    # TypeScript 检查（node + web）
 npm run build        # 构建 main / preload / renderer 到 build-out/
 ```
 
+## 命令行与自动化（CLI / 本机控制接口）
+
+```bash
+node cli/landrop.mjs list                                  # UDP 发现局域网设备
+node cli/landrop.mjs info --to 192.168.0.199:53317         # 查询设备信息
+node cli/landrop.mjs send ./report.pdf ./assets --to 192.168.0.199   # 发送文件 / 文件夹（--to 也可写设备名或 ID）
+```
+
+- `stdout` 输出 JSON，进度写到 `stderr`；退出码 `0` 成功、`2` 对方拒绝/超时。发送方不需要装 LanDrop。
+- 桌面端设置页「AI 与本机自动化」里开启的**本机控制接口**监听 `http://127.0.0.1:53318`（仅回环地址，需令牌，令牌见设置页或 `control.json`），
+  提供 `GET /api/info`、`GET /api/devices`、`GET /api/transfers`、`GET /api/incoming`、`POST /api/send`、`POST /api/incoming/respond`。
+- 完整的发现、请求、上传协议与接口示例见 **[docs/PROTOCOL.md](docs/PROTOCOL.md)**。
+
 ## 本地打包
 
 ```bash
-npm run dist:win     # Windows: release/LanDrop-1.0.0-win-x64-setup.exe
-npm run dist:mac     # macOS:   release/LanDrop-1.0.0-mac-x64.zip / -arm64.zip
+npm run dist:win     # Windows: release/LanDrop-1.1.0-win-x64-setup.exe
+npm run dist:mac     # macOS:   release/LanDrop-1.1.0-mac-x64.zip / -arm64.zip
 ```
 
 > 打包产物未做代码签名：Windows 首次运行需在 SmartScreen 提示中选择「更多信息 → 仍要运行」；macOS 需右键 → 打开。
@@ -93,7 +110,7 @@ npm run dist:mac     # macOS:   release/LanDrop-1.0.0-mac-x64.zip / -arm64.zip
 - 所有传输仅在本地局域网内进行，不经过任何服务器。
 - 发现使用 UDP 53317 广播；文件传输使用本机 HTTP 服务（默认端口 `53317`，可在设置中修改）。
 - 收到的文件默认保存到 `~/Downloads/LanDrop`，可在设置中更改。
-- 设置、历史与可信设备列表仅保存在本机用户数据目录的 `landrop-data.json`。
+- 设置、历史与可信设备列表仅保存在本机用户数据目录的 `landrop-data.json`；本机控制接口的端口与令牌写在同目录的 `control.json`。
 
 ## English
 

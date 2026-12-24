@@ -38,6 +38,7 @@ const api: LandropApi = {
   openPath: (p) => ipcRenderer.invoke('path:open', p),
   openDownloadDir: () => ipcRenderer.invoke('downloads:open'),
   showInFolder: (p) => ipcRenderer.invoke('path:showInFolder', p),
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   onDevices: (cb: (devices: DeviceInfo[]) => void) => subscribe<DeviceInfo[]>('devices:update', cb),
   onTransfer: (cb: (t: TransferState) => void) => subscribe<TransferState>('transfer:update', cb),
   onIncoming: (cb: (r: IncomingRequest) => void) => subscribe<IncomingRequest>('incoming:request', cb),

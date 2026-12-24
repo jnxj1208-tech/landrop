@@ -31,7 +31,9 @@ function defaults(): StoreData {
     launchAtStartup: false,
     minimizeToTray: true,
     theme: 'system',
-    language: 'zh-CN'
+    language: 'zh-CN',
+    controlApi: true,
+    controlToken: crypto.randomBytes(24).toString('hex')
   }
   return { settings, history: [], trusted: [] }
 }
@@ -46,7 +48,12 @@ export function initStore(): void {
     loaded = null
   }
   data = {
-    settings: { ...d.settings, ...(loaded?.settings || {}), uid: loaded?.settings?.uid || d.settings.uid },
+    settings: {
+      ...d.settings,
+      ...(loaded?.settings || {}),
+      uid: loaded?.settings?.uid || d.settings.uid,
+      controlToken: loaded?.settings?.controlToken || d.settings.controlToken
+    },
     history: Array.isArray(loaded?.history) ? (loaded!.history as HistoryItem[]) : [],
     trusted: Array.isArray(loaded?.trusted) ? (loaded!.trusted as TrustedDevice[]) : []
   }
