@@ -24,7 +24,7 @@ jobs:
             platform: win
             artifact: windows
           - name: macOS (x64 + arm64)
-            os: macos-latest
+            os: macos-13
             platform: mac
             artifact: macos
 
@@ -33,10 +33,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -60,7 +60,7 @@ jobs:
         run: npx electron-builder --mac --publish never
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: LanDrop-${{ matrix.artifact }}
           if-no-files-found: error

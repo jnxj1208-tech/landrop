@@ -84,7 +84,7 @@ npm run dist:mac     # macOS:   release/LanDrop-1.0.0-mac-x64.zip / -arm64.zip
 | Job | Runner | 产物 |
 | --- | --- | --- |
 | Windows x64 | `windows-latest` | `LanDrop-<version>-win-x64-setup.exe` |
-| macOS x64 + arm64 | `macos-latest` | `LanDrop-<version>-mac-x64.zip`、`LanDrop-<version>-mac-arm64.zip` |
+| macOS x64 + arm64 | `macos-13` | `LanDrop-<version>-mac-x64.zip`、`LanDrop-<version>-mac-arm64.zip` |
 
 下载方式：打开仓库的 **Actions** 页面 → 选择最新的 **Build** 运行 → 在底部 **Artifacts** 中下载 `LanDrop-windows` / `LanDrop-macos`（保留 14 天）。
 
