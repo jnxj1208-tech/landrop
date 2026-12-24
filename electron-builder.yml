@@ -1,0 +1,38 @@
+appId: com.landrop.app
+productName: LanDrop
+copyright: Copyright © 2026 LanDrop
+directories:
+  buildResources: build
+  output: release
+files:
+  - build-out/**/*
+  - resources/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+mac:
+  category: public.app-category.utilities
+  icon: build/icon.png
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: zip
+      arch:
+        - x64
+        - arm64
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: LanDrop
+  artifactName: LanDrop-${version}-${os}-${arch}-setup.${ext}
+artifactName: LanDrop-${version}-${os}-${arch}.${ext}
